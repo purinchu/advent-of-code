@@ -143,6 +143,29 @@ static vector<Machine> get_input_problem(const string &fname)
         | stdr::to<std::vector>();
 }
 
+static void print_node(Node n)
+{
+    if (n == 0) { cout << "{0}"; return; }
+
+    cout << "{";
+
+    int i = 0;
+    bool is_first = true;
+
+    while(n != 0) {
+        if ((n & 1) > 0) {
+            if (!is_first) { cout << ", "; }
+            cout << i;
+            is_first = false;
+        }
+
+        i++;
+        n >>= 1;
+    }
+
+    cout << "}";
+}
+
 static int solve_machine(const Node goal, const Toggles &ts)
 {
     // Djikstra! Go search through potential next steps until we find the
@@ -150,6 +173,7 @@ static int solve_machine(const Node goal, const Toggles &ts)
 
     Graph distances(65536, std::numeric_limits<uint8_t>::max());
     vector<Node> node_queue;
+    vector<Node> preds(65536, 0);
     node_queue.reserve(128);
 
     node_queue.emplace_back(0); // start state
@@ -162,6 +186,16 @@ static int solve_machine(const Node goal, const Toggles &ts)
 
         // Did we find the end state?
         if (cur == goal) {
+            Node n = preds[goal];
+            Node ncur = goal;
+            cout << "To get to: "; print_node(goal); cout << ", we:\n";
+            while (ncur != 0) {
+                cout << "  press: ";
+                print_node(ncur ^ n);
+                cout << "\n";
+                ncur = n;
+                n = preds[ncur];
+            }
             return distances[cur];
         }
 
@@ -178,6 +212,7 @@ static int solve_machine(const Node goal, const Toggles &ts)
             if (cur_dist > new_dist) {
                 // better path
                 distances[new_node] = new_dist;
+                preds[new_node] = cur;
                 node_queue.push_back(new_node);
             }
         }
