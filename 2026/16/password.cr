@@ -2,7 +2,6 @@ class Puzzle
   @seed = ""
   @pw_start  = 0i64
   @pw_length = 0i64
-  @char_storage = {} of Int64 => Char
 
   def initialize(fpath : String)
     File.read_lines(fpath).each { |line|
@@ -26,9 +25,12 @@ class Puzzle
   # being set, accounting for seed length. pos is 1-indexed
   def n_for_char_pos(pos : Int64)
     return 0 if pos <= @seed.size
-    excess : Int64 = pos - @seed.size.to_i64
-    res : Int64 = ((-1i64 + Math.sqrt(1i64 + 8i64 * excess)) / 2).ceil.to_i64
-    return res
+
+    # the string length after the seed is a pure triangular number
+    excess = pos - @seed.size.to_i64
+
+    # quadratic formula from idx = n * (n + 1) / 2 to recover the original n
+    return ((-1i64 + Math.sqrt(1i64 + 8i64 * excess)) / 2).ceil.to_i64
   end
 
   # Find the character at the given position using the password seeding
@@ -37,16 +39,22 @@ class Puzzle
     # base case
     return @seed[pos - 1] if pos <= @seed.size
 
+    # the char at this pos came from a step "n" seed call, back-calc the n
     n = n_for_char_pos(pos)
-    raise "huh" if n < 1
 
-    # came from a previous seed expansion, trace it down
+    # count difference between position we want and n-1's last pos to figure
+    # out how to reverse the substring we'll use
     last_pos_prev_step = ((n * (n - 1)) >> 1) + @seed.size
-    desired_char_index = (n - 1).to_i64 + n - (pos - last_pos_prev_step)
-    out_char = char_at(desired_char_index + 1)
 
-    @char_storage[pos] = out_char
-    out_char
+    # for step "n" we wanted substr of length "n" starting at position "n"
+    # so find position of char in that reversed substring, which is also the
+    # char we want at this position. The larger our position, the smaller our
+    # desired offset into the substring.
+    # -------------------\/ pos--[--------\/ offset ------------]
+    desired_char_pos = n.to_i64 + n - (pos - last_pos_prev_step)
+
+    # recursive call
+    char_at(desired_char_pos)
   end
 end
 
@@ -54,12 +62,9 @@ begin
   filename = ARGV.empty? ? "input" : ARGV[0]
   puzzle = Puzzle.new(filename)
 
-  str = ""
-  puzzle.@pw_start.to(puzzle.@pw_start + puzzle.@pw_length - 1i64) { |n|
-    ch = puzzle.char_at(n)
-    str += ch
-  }
-  puts str
+  puts puzzle.@pw_start.to(puzzle.@pw_start + puzzle.@pw_length - 1i64)
+    .map { |n| puzzle.char_at(n) }
+    .join
 rescue err
   puts "#{err}"
   exit 1
