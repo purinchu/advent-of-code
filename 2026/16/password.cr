@@ -3,8 +3,6 @@ class Puzzle
   @pw_start  = 0i64
   @pw_length = 0i64
   @char_storage = {} of Int64 => Char
-  @cache_hit = 0i64
-  @cache_att = 0i64
 
   def initialize(fpath : String)
     File.read_lines(fpath).each { |line|
@@ -33,14 +31,11 @@ class Puzzle
     return res
   end
 
+  # Find the character at the given position using the password seeding
+  # rules. pos is 1-indexed. Recursive function
   def char_at(pos : Int64)
+    # base case
     return @seed[pos - 1] if pos <= @seed.size
-
-    @cache_att += 1
-    if @char_storage.has_key?(pos)
-      @cache_hit += 1
-      return @char_storage[pos]
-    end
 
     n = n_for_char_pos(pos)
     raise "huh" if n < 1
@@ -64,9 +59,7 @@ begin
     ch = puzzle.char_at(n)
     str += ch
   }
-  puts "str: #{str}"
-  cache_rate = puzzle.@cache_hit * 100i64 / puzzle.@cache_att
-  puts "Cache hit rate: #{cache_rate}"
+  puts str
 rescue err
   puts "#{err}"
   exit 1
