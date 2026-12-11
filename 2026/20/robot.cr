@@ -1,9 +1,10 @@
 alias Pos = Tuple(Int16, Int16)
 record Region, grid : Array(Array(Char)), goals : Array(Pos), starts : Array(Pos)
 
+alias ProblemState = Array(Pos)
+
 class Puzzle
   @regions = [] of Region
-  @intersects = [] of Array(Pos) # intersections for each region by region idx
   @offsets : StaticArray(Tuple(Int16,Int16),4)
 
   def initialize(fpath : String)
@@ -36,7 +37,8 @@ class Puzzle
   # return true if the robots in broadcast mode would consider the given
   # configuration an intersections (i.e. they could choose to make progress in
   # more than 2 directions)
-  def is_intersection(r_idx : Int32, pos : Array(Pos), from : Tuple(Int16,Int16)) : Bool
+  @[AlwaysInline]
+  def is_intersection(r_idx : Int32, pos : ProblemState, from : Tuple(Int16,Int16)) : Bool
     # for the 3 open directions, return a 1 for each robot if the path is open
     # (the 4th direction is the dx/dy that brough us here, so we ignore that
     # for consideration of intersectionness, which is why we check for 2 open
@@ -61,17 +63,33 @@ class Puzzle
 
     # this problem is a bit different in that the problem state involves
     # an array of current positions, not just a single position.
-    visited = Set(Array(Pos)).new
+    visited = Set(ProblemState).new
     #preds   = {} of Array(Pos) => Array(Pos)
-    queue = [] of Array(Pos)
-    dist = Hash(Array(Pos),Int16).new { |hash, key| hash[key] = Int16::MAX }
 
-    queue << r.starts
+    # "Bucket array" which is indexed by (cost + heuristic) for A*, which avoids
+    # a lot of needless sort.
+    queue = Array(Array(ProblemState)).new(1024) { [] of ProblemState }
+    dist = Hash(ProblemState,Int16).new { |hash, key| hash[key] = Int16::MAX }
+
+    estimate_remaining_cost = ->(arr : ProblemState) {
+      r.goals.zip(arr).map { |goal, pos|
+        (pos[0]-goal[0]).abs+(pos[1]-goal[1]).abs
+      }.max
+    }
+
+    # reset init distance since it defaults to max
+    dist[r.starts] = 0
+    cur_queue = dist[r.starts] + estimate_remaining_cost.call(r.starts)
+    queue[cur_queue] << r.starts
     num_queued = 0i64
-    dist[r.starts] = 0 # reset init distance since it defaults to max
 
     while !queue.empty?
-      cur = queue.shift
+      if queue[cur_queue].empty?
+        cur_queue = (cur_queue..queue.size-1).find { |i| !queue[i].empty? }
+        raise "ain't supposed to be empty" if cur_queue.nil?
+      end
+
+      cur = queue[cur_queue].shift
       if cur == r.goals
         # done
         puts "Found path of distance #{dist[cur]} after #{num_queued} queued nodes"
@@ -140,29 +158,15 @@ class Puzzle
 
         next if visited === next_pos
 
-        ndist = dist[next_pos]
+        ndist = dist.fetch(next_pos, Int16::MAX)
         if new_dist < ndist
           dist[next_pos] = new_dist
           num_queued += 1
           #preds[next_pos] = cur
-          queue << next_pos
+          cost_est = new_dist + estimate_remaining_cost.call(next_pos)
+          queue[cost_est] << next_pos
         end
       }
-
-      heur = ->(arr : Array(Pos)) {
-        # try to estimate remaining cost to the goal from this node. We'll
-        # start with Manhattan Distance
-        costs = [] of Int16
-        cost = arr.each_with_index { |pos, idx|
-          x, y = pos
-          goal = r.goals[idx]
-          md = {(x-goal[0]).abs,(y-goal[1]).abs}
-          costs << md[0] + md[1]
-        }
-        costs.max
-      }
-
-      queue.unstable_sort_by! { |n| dist[n] + heur.call(n) }
     end
 
     nil
